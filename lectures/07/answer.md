@@ -83,12 +83,40 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
+- どこまで進んだか：基礎 
 - やったこと：
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+  - 動作
+    - 確認時刻：2026-12-13 07:27:15 〜 07:27:30（UTC）
+    - 使ったモデル：us.amazon.nova-lite-v1:0
+    - トークン数：1回目（入力2 / 出力40）、2回目（入力48 / 出力52）、3回目  （入力109 / 出力54）
+    - 実行時間：初回約5.51秒（コールドスタート約0.29秒含む）、2・3回目は約  0.67秒（使用メモリ最大 92 MB / 128 MB）
+  - 公開範囲
+    - 画面の URL（CloudFront）：URLを知っていればログイン画面は開けるが、画面上に新規登録（Create Account）の機能はない。ログインなしで API を呼ぶと 401 エラーで拒否され、Lambda も起動しない。
+  - 構成
+  `terraform state list` で確認した全36個のリソース（`aws_*`）と、アプリの役割の対応は以下の通り。
 
+| 役割 | AWS サービス | 該当する Terraform リソース（主なもの） |
+| :--- | :--- | :--- |
+| 画面の配信（CDN） | Amazon CloudFront | `aws_cloudfront_distribution.website`、`aws_cloudfront_origin_access_control.website` |
+| 画面ファイルの保存 | Amazon S3 | `aws_s3_bucket.website`、`aws_s3_bucket_public_access_block.website`、`aws_s3_bucket_policy.website`、`aws_s3_bucket_cors_configuration.website`、`aws_s3_object.index_html`、`aws_s3_object.config_js`、`aws_s3_object.frontend[...]`（CSS/JS） |
+| 利用者の認証 | Amazon Cognito | `aws_cognito_user_pool.chatbot`、`aws_cognito_user_pool_client.chatbot`、`aws_cognito_user.allowed[0]` |
+| API の入口 | Amazon API Gateway | `aws_api_gateway_rest_api.chatbot`、`aws_api_gateway_authorizer.cognito`、`aws_api_gateway_resource.chat`、`aws_api_gateway_method.chat_post`、`aws_api_gateway_integration.chat_post`、`aws_api_gateway_deployment.chatbot`、`aws_api_gateway_stage.prod`、CORS関連（`options` / `cors`） |
+| アプリの処理 | AWS Lambda（Python） | `aws_lambda_function.chat`、`aws_lambda_permission.api_gateway`、`aws_iam_role.chat_lambda`、`aws_iam_role_policy_attachment.chat_lambda_basic` |
+| 回答の生成 | Amazon Bedrock | `aws_iam_role_policy.chat_lambda_bedrock`（Lambda からモデルを呼び出す権限） |
+| ログ | Amazon CloudWatch Logs | `aws_cloudwatch_log_group.chat_lambda` |
+
+※ 上記のほか、既存のアカウント情報やポリシーを参照するための `data.*` が8個含む。
+  - 月額試算  Amazon Nova Lite の単価（米国内・Standard従量料金：100万トークンあたり 入力 $\$0.06$ / 出力 $\$0.24$）を使って試算
+    - 1か月の質問数を $20,000$ 回（例：利用者 $100$ 人 $\times$ 1日 $10$ 回 $\times$ $20$ 日）4 と仮定し、今回の3回目の実測値（入力 $109$ トークン、出力 $54$ トークン）を1回あたりの平均的なやり取りとして当てはめると、次のように計算できる。
+      - 月間の総トークン数入力合計：$20,000 \times 109 = 2,180,000$ トークン（$2.18 \times 10^6$ トークン）出力合計：$20,000 \times 54 = 1,080,000$ トークン（$1.08 \times 10^6$ トークン）
+      - 推論の月額計算4 $$\text{推論の月額} = 2.18 \times \$0.06 + 1.08 \times \$0.24 = \$0.1308 + \$0.2592 = \$0.39\text{／月}$$
+  
+
+- 気づき・疑問：
+演習の結果から基礎の内容をまとめることができた。
+
+```
 ### 実装 の記録
 
 <!-- 実装まで進んだら書きます。 -->
@@ -126,11 +154,13 @@
 - 2-2 ③ 切り替えの報告と、自分の判断：
 - 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：
 
+```
 ## 片付け
 
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+- 片付けの状況：済 
+- `terraform destroy` の最後の行：Destroy complete! Resources: 36 destroyed.
+- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：state に管理中のリソースはありません。
+
